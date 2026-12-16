@@ -3,6 +3,7 @@ import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
 import { slugify } from "@/lib/utils/slugify";
+import { requireAdmin } from "@/lib/guards";
 
 const categorySchema = z.object({
   name: z.string().min(1),
@@ -89,6 +90,9 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const guard = await requireAdmin();
+  if (guard.denied) return guard.denied;
+
   try {
     const body = await request.json();
     const validated = categorySchema.parse(body);

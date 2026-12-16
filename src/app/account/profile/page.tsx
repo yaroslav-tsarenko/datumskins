@@ -64,7 +64,7 @@ export default function ProfilePage() {
       await fetch("/api/auth/sync-user", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: user?.id, email: user?.email, name: data.name }),
+        body: JSON.stringify({ name: data.name }),
       });
       await refresh();
       toast.success(t("editProfile"));

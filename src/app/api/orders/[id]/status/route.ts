@@ -6,6 +6,7 @@ import {
   sendOrderStatusEmail,
 } from "@/lib/email";
 import { scheduleEmail } from "@/lib/email-jobs";
+import { requireAdmin } from "@/lib/guards";
 
 const statusSchema = z.object({
   status: z.enum([
@@ -18,6 +19,9 @@ export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const guard = await requireAdmin();
+  if (guard.denied) return guard.denied;
+
   try {
     const { id } = await params;
     const body = await request.json();

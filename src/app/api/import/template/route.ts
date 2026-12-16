@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/guards";
 
 export async function GET() {
+  const guard = await requireAdmin();
+  if (guard.denied) return guard.denied;
+
   const headers = [
     "name", "sku", "price", "comparePrice", "quantity", "description",
     "shortDescription", "category", "subCategory", "subSubCategory",

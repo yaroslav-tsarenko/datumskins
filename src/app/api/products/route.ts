@@ -6,8 +6,12 @@ import { PRODUCTS_PER_PAGE } from "@/lib/utils/constants";
 import { slugify } from "@/lib/utils/slugify";
 import { getDescendantCategoryIds } from "@/lib/category-tree";
 import { Prisma } from "@prisma/client";
+import { requireAdmin } from "@/lib/guards";
 
 export async function GET(request: NextRequest) {
+  const guard = await requireAdmin();
+  if (guard.denied) return guard.denied;
+
   try {
     const { searchParams } = new URL(request.url);
     const page = parseInt(searchParams.get("page") || "1");
@@ -159,6 +163,9 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const guard = await requireAdmin();
+  if (guard.denied) return guard.denied;
+
   try {
     const body = await request.json();
     const validated = productSchema.parse(body);

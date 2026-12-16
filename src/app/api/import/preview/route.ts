@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import Papa from "papaparse";
 import { importRowSchema } from "@/lib/validators/import-row";
+import { requireAdmin } from "@/lib/guards";
 
 export async function POST(request: NextRequest) {
+  const guard = await requireAdmin();
+  if (guard.denied) return guard.denied;
+
   try {
     const formData = await request.formData();
     const file = formData.get("file") as File;

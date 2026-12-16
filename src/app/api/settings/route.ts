@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { requireAdmin } from "@/lib/guards";
 
 export async function GET() {
+  const guard = await requireAdmin();
+  if (guard.denied) return guard.denied;
+
   try {
     let settings = await prisma.storeSettings.findUnique({
       where: { id: "default" },
@@ -21,6 +25,9 @@ export async function GET() {
 }
 
 export async function PATCH(request: NextRequest) {
+  const guard = await requireAdmin();
+  if (guard.denied) return guard.denied;
+
   try {
     const body = await request.json();
 

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { checkoutSchema } from "@/lib/validators/checkout";
+import { checkoutItemsSchema, checkoutSchema } from "@/lib/validators/checkout";
+import { orderAccessKey } from "@/lib/guards";
 import { getSessionUser } from "@/lib/auth";
 import { sendOrderConfirmationEmail, sendOrderInvoiceEmail } from "@/lib/email";
 import { scheduleEmail } from "@/lib/email-jobs";
@@ -13,11 +14,17 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json();
     const validated = checkoutSchema.parse(body);
-    const { items } = body;
-
-    if (!items || items.length === 0) {
-      return NextResponse.json({ error: "Cart is empty" }, { status: 400 });
+    const parsedItems = checkoutItemsSchema.safeParse(body?.items);
+    if (!parsedItems.success) {
+      return NextResponse.json({ error: "Invalid cart" }, { status: 400 });
     }
+    // Merge repeated lines so the stock check sees the real total per product.
+    const merged = new Map<string, { productId: string; quantity: number; variantName?: string }>();
+    for (const it of parsedItems.data) {
+      const prev = merged.get(it.productId);
+      merged.set(it.productId, prev ? { ...prev, quantity: prev.quantity + it.quantity } : { ...it });
+    }
+    const items = [...merged.values()];
 
     if (!validated.contact.email) {
       return NextResponse.json({ error: "Email is required" }, { status: 400 });
@@ -25,15 +32,20 @@ export async function POST(request: NextRequest) {
 
     const productIds = items.map((item: { productId: string }) => item.productId);
     const products = await prisma.product.findMany({
-      where: { id: { in: productIds } },
+      where: { id: { in: productIds }, status: "ACTIVE" },
     });
 
     const productMap = new Map(products.map((p) => [p.id, p]));
 
     let subtotal = 0;
-    const orderItems = items.map((item: { productId: string; quantity: number; variantName?: string }) => {
+    for (const item of items) {
       const product = productMap.get(item.productId);
-      if (!product) throw new Error(`Product ${item.productId} not found`);
+      if (!product) return NextResponse.json({ error: "A product in your cart is no longer available" }, { status: 400 });
+      if (product.quantity < item.quantity) return NextResponse.json({ error: `Not enough stock for ${product.name}` }, { status: 409 });
+    }
+
+    const orderItems = items.map((item) => {
+      const product = productMap.get(item.productId)!;
 
       const itemTotal = Number(product.price) * item.quantity;
       subtotal += itemTotal;
@@ -100,9 +112,9 @@ export async function POST(request: NextRequest) {
     try {
       const api = new TransfermitAPI();
 
-      const host = request.headers.get("x-forwarded-host") || request.headers.get("host") || process.env.NEXT_PUBLIC_SITE_URL || "localhost:9997";
-      const proto = request.headers.get("x-forwarded-proto") || "http";
-      const baseUrl = `${proto}://${host}`;
+      // Return and webhook URLs come from config, never from request headers.
+      const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL || "").replace(/\/+$/, "");
+      if (!/^https?:\/\//.test(baseUrl)) throw new Error("NEXT_PUBLIC_SITE_URL is not configured");
 
       const clientIp = request.headers.get("x-forwarded-for")?.split(",")[0] || request.headers.get("x-real-ip") || "127.0.0.1";
 
@@ -126,7 +138,7 @@ export async function POST(request: NextRequest) {
           postalCode: validated.shipping.postalCode,
           state: validated.shipping.province || undefined,
         },
-        returnUrl: `${baseUrl}/order/confirmed?orderId=${order.id}`,
+        returnUrl: `${baseUrl}/order/confirmed?orderId=${order.id}&key=${orderAccessKey(order.id)}`,
         webhookUrl: `${baseUrl}/api/webhooks/transfermit`,
       };
 
@@ -188,7 +200,7 @@ export async function POST(request: NextRequest) {
     scheduleEmail(`order confirmation ${order.orderNumber}`, () => sendOrderConfirmationEmail(emailPayload));
     scheduleEmail(`order invoice ${order.orderNumber}`, () => sendOrderInvoiceEmail(emailPayload));
 
-    return NextResponse.json({ ...order, redirectUrl }, { status: 201 });
+    return NextResponse.json({ ...order, redirectUrl, accessKey: orderAccessKey(order.id) }, { status: 201 });
   } catch (error) {
     console.error("Error creating order:", error);
     return NextResponse.json({ error: "Failed to create order" }, { status: 500 });

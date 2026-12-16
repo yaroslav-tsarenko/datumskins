@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
 import { slugify } from "@/lib/utils/slugify";
 import { importRowSchema } from "@/lib/validators/import-row";
+import { requireAdmin } from "@/lib/guards";
 
 function parseCharacteristics(raw: string | undefined): Record<string, Record<string, string>> | undefined {
   if (!raw) return undefined;
@@ -74,6 +75,9 @@ async function findOrCreateCategoryChain(
 }
 
 export async function POST(request: NextRequest) {
+  const guard = await requireAdmin();
+  if (guard.denied) return guard.denied;
+
   try {
     const user = await getSessionUser();
     if (!user) {

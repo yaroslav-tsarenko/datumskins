@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getSessionUser } from "@/lib/auth";
+import { isAdmin, isValidOrderKey } from "@/lib/guards";
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
@@ -15,7 +17,15 @@ export async function GET(
       },
     });
 
-    if (!order) {
+    // Visible to admins, to the signed-in owner, or with the key from the
+    // confirmation link (guest checkout). Everyone else gets the same 404.
+    const user = await getSessionUser();
+    const allowed =
+      !!order &&
+      (isAdmin(user) ||
+        (!!user && order.userId === user.id) ||
+        isValidOrderKey(order.id, request.nextUrl.searchParams.get("key")));
+    if (!order || !allowed) {
       return NextResponse.json({ error: "Order not found" }, { status: 404 });
     }
 

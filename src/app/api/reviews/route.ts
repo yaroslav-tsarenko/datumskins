@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
 import { z } from "zod";
+import { isAdmin, requireAdmin } from "@/lib/guards";
 
 const reviewSchema = z.object({
   productId: z.string(),
@@ -14,10 +15,15 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const productId = searchParams.get("productId");
     const pending = searchParams.get("pending") === "true";
+    // The moderation queue is for admins; everyone else sees approved reviews only.
+    const admin = isAdmin(await getSessionUser());
+    if (pending && !admin) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
 
     const where = {
       ...(productId ? { productId } : {}),
-      ...(pending ? { isApproved: false } : {}),
+      ...(pending ? { isApproved: false } : admin ? {} : { isApproved: true }),
     };
 
     const reviews = await prisma.review.findMany({
@@ -63,6 +69,9 @@ export async function POST(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
+  const guard = await requireAdmin();
+  if (guard.denied) return guard.denied;
+
   try {
     const { id, isApproved } = await request.json();
 

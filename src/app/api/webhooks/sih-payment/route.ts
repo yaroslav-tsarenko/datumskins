@@ -26,12 +26,14 @@ export async function POST(req: Request) {
   const rawBody = await req.text();
   const secret = process.env.TRANSFERMIT_WEBHOOK_SECRET;
 
-  if (secret && secret.trim() && secret !== "your_webhook_secret_here") {
-    const signature = req.headers.get("signature") || req.headers.get("Signature");
-    if (!verifySignature(rawBody, signature, secret)) {
-      console.error("[sih-payment] signature verification failed");
-      return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
-    }
+  // No secret configured means forged events can't be told apart: refuse.
+  if (!secret || !secret.trim() || secret === "your_webhook_secret_here") {
+    console.error("[sih-payment] TRANSFERMIT_WEBHOOK_SECRET is not configured");
+    return NextResponse.json({ error: "Webhook not configured" }, { status: 503 });
+  }
+  if (!verifySignature(rawBody, req.headers.get("signature"), secret)) {
+    console.error("[sih-payment] signature verification failed");
+    return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
   }
 
   let payload: {

@@ -17,17 +17,18 @@ function ConfirmedContent() {
   const { currency, convert } = useCurrency();
   const searchParams = useSearchParams();
   const orderId = searchParams.get("orderId");
+  const key = searchParams.get("key");
   const [order, setOrder] = useState<OrderDetail | null>(null);
   const [loading, setLoading] = useState(!!orderId);
 
   useEffect(() => {
     if (!orderId) return;
-    fetch(`/api/orders/${orderId}`)
+    fetch(`/api/orders/${encodeURIComponent(orderId)}${key ? `?key=${encodeURIComponent(key)}` : ""}`)
       .then((res) => res.json())
       .then((data) => setOrder(data?.id ? data : null))
       .catch(() => setOrder(null))
       .finally(() => setLoading(false));
-  }, [orderId]);
+  }, [orderId, key]);
 
   if (loading) return <LoadingSpinner />;
 

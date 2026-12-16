@@ -197,7 +197,7 @@ export default function CheckoutPage() {
         window.location.href = orderData.redirectUrl;
       } else {
         toast.success("Order placed successfully!");
-        router.push(`/order/confirmed?orderId=${orderData.id}`);
+        router.push(`/order/confirmed?orderId=${orderData.id}&key=${orderData.accessKey}`);
       }
     } catch (err: any) {
       toast.error(err.message || "Failed to place order. Please try again.");

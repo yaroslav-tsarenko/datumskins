@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
+import { requireAdmin } from "@/lib/guards";
 
 export async function GET() {
+  const guard = await requireAdmin();
+  if (guard.denied) return guard.denied;
+
   try {
     const currentUser = await getSessionUser();
     if (!currentUser || currentUser.role !== "ADMIN") {
